@@ -1,0 +1,404 @@
+<?php
+session_start();
+include('config/config.php');
+
+// Hitung jumlah item di keranjang dari session
+$cartCount = isset($_SESSION['cart']) ? array_sum(array_column($_SESSION['cart'], 'qty')) : 0;
+
+// Cek status login
+$isLoggedIn = isset($_SESSION['user_id']);
+$userName = $_SESSION['user_name'] ?? '';
+
+// Ambil data produk dari tabel products
+$productsQuery = mysqli_query($conn, "SELECT id, nama_produk, deskripsi, harga, gambar, stok FROM products ORDER BY created_at DESC");
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>EsTehLegenda - Premium Bubble Tea & Es Teh Berkualitas</title>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <style>
+        :root {
+            --primary-color: #2E8B57;
+            --primary-dark: #1A5D1A;
+            --primary-light: #7FB685;
+            --accent-color: #FF9F1C;
+            --accent-dark: #E67E00;
+            --secondary-color: #6A5ACD;
+            --secondary-light: #9370DB;
+            --text-color: #2C3E50;
+            --text-light: #7F8C8D;
+            --background-light: #F8F9FA;
+            --background-gradient: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            --card-bg: rgba(255, 255, 255, 0.92);
+            --white: #FFFFFF;
+            --shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+            --transition: all 0.3s ease;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+            color: var(--text-color);
+            line-height: 1.6;
+            overflow-x: hidden;
+            background: var(--background-gradient);
+        }
+        
+        h1, h2, h3, h4, h5 {
+            font-family: 'Playfair Display', serif;
+            font-weight: 700;
+            line-height: 1.3;
+        }
+        
+        .container {
+            width: 90%;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 15px;
+        }
+        
+        /* Header & Navigation */
+        header {
+            background: rgba(46, 139, 87, 0.95);
+            backdrop-filter: blur(10px);
+            box-shadow: var(--shadow);
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            z-index: 1000;
+            transition: var(--transition);
+        }
+        
+        header.scrolled {
+            padding: 10px 0;
+            background: rgba(26, 93, 26, 0.95);
+        }
+        
+        .navbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 0;
+            transition: var(--transition);
+            position: relative;
+        }
+        
+        .logo {
+            display: flex;
+            align-items: center;
+            text-decoration: none;
+        }
+        
+        .logo-img {
+            width: 50px;
+            height: 50px;
+            background: var(--accent-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 10px;
+            color: var(--white);
+            font-size: 24px;
+            box-shadow: 0 4px 10px rgba(255, 159, 28, 0.4);
+        }
+        
+        /* Logo text with animated colors */
+        .logo-text {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--white);
+            display: flex;
+            gap: 6px;
+            user-select: none;
+        }
+
+        /* Animasi warna untuk tiap kata */
+        .logo-text span {
+            display: inline-block;
+            animation-duration: 3s;
+            animation-iteration-count: infinite;
+            animation-direction: alternate;
+            transition: color 0.3s ease;
+        }
+
+        /* Es - warna orange animasi */
+        .logo-text .es {
+            color: #FF9F1C; /* orange */
+            animation-name: colorPulseOrange;
+        }
+
+        /* Teh - warna hijau animasi */
+        .logo-text .teh {
+            color: #2E8B57; /* hijau */
+            animation-name: colorPulseGreen;
+        }
+
+        /* Legenda - warna hijau animasi (sama dengan Teh) */
+        .logo-text .legenda {
+            color: #2E8B57; /* hijau */
+            animation-name: colorPulseGreen;
+        }
+
+        /* Keyframes animasi warna */
+        @keyframes colorPulseOrange {
+            0% { color: #FF9F1C; }
+            50% { color: #FFB84D; }
+            100% { color: #FF9F1C; }
+        }
+
+        @keyframes colorPulseGreen {
+            0% { color: #2E8B57; }
+            50% { color: #4CAF50; }
+            100% { color: #2E8B57; }
+        }
+
+        /* Hover effect untuk interaksi UI */
+        .logo-text span:hover {
+            filter: brightness(1.2);
+            cursor: default;
+        }
+        
+        /* Splash Screen Styles */
+        #splash-screen {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(135deg, #FF9F1C, #2E8B57, #6A5ACD, #FF9F1C);
+            background-size: 600% 600%;
+            animation: gradientShift 15s ease infinite;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            font-family: 'Playfair Display', serif;
+            font-size: 2.8rem;
+            text-align: center;
+            padding: 20px;
+            user-select: none;
+        }
+        #splash-screen .splash-text span.es {
+            color: #FF9F1C;
+            text-shadow: 0 0 8px #FF9F1C;
+        }
+        #splash-screen .splash-text span.teh {
+            color: #2E8B57;
+            text-shadow: 0 0 8px #2E8B57;
+        }
+        #splash-screen .splash-text span.legenda {
+            color: #2E8B57;
+            text-shadow: 0 0 8px #2E8B57;
+        }
+        #splash-screen .loader {
+            margin-top: 30px;
+            width: 60px;
+            height: 60px;
+            border: 6px solid rgba(255, 255, 255, 0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            box-shadow: 0 0 15px white;
+        }
+
+        @keyframes gradientShift {
+            0%{background-position:0% 50%;}
+            50%{background-position:100% 50%;}
+            100%{background-position:0% 50%;}
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* ... (Lanjutkan style yang sudah ada sebelumnya, tidak diubah) */
+
+        /* ... (Seluruh style lain tetap sama seperti sebelumnya) */
+    </style>
+</head>
+<body>
+    <!-- Splash Screen -->
+    <div id="splash-screen" aria-live="polite" aria-label="Selamat datang di web Es Teh Legenda">
+        <div class="splash-text" aria-label="Selamat datang di Es Teh Legenda">
+            Selamat Datang di<br />
+            <span class="es">Es</span> 
+            <span class="teh">Teh</span> 
+            <span class="legenda">Legenda</span>
+        </div>
+        <div class="loader" aria-hidden="true"></div>
+    </div>
+
+    <!-- Header & Navigation -->
+    <header id="header">
+        <div class="container">
+            <nav class="navbar" role="navigation" aria-label="Primary Navigation">
+                <a href="index.php" class="logo" aria-label="Beranda TehSegar">
+                    <div class="logo-img" aria-hidden="true">
+                        <i class="fas fa-mug-hot"></i>
+                    </div>
+                    <div class="logo-text" aria-label="Es Teh Legenda">
+                        <span class="es">Es</span> 
+                        <span class="teh">Teh</span> 
+                        <span class="legenda">Legenda</span>
+                    </div>
+                </a>
+
+                <button class="hamburger" aria-label="Toggle menu" aria-expanded="false" aria-controls="primary-menu">
+                    <div></div>
+                    <div></div>
+                    <div></div>
+                </button>
+                
+                <ul class="nav-links" id="primary-menu" role="menubar">
+                    <li role="none"><a href="index.php" role="menuitem" tabindex="0" class="active">Beranda</a></li>
+                    <li role="none"><a href="pages/menu.php" role="menuitem" tabindex="0">Menu</a></li>
+                    <li role="none"><a href="pages/about.php" role="menuitem" tabindex="0">Tentang</a></li>
+                    <li role="none"><a href="pages/contact.php" role="menuitem" tabindex="0">Kontak</a></li>
+                    <?php if (!$isLoggedIn): ?>
+                        <li role="none">
+                            <a href="pages/login.php" class="btn-login-header" role="button" tabindex="0" aria-label="Login ke akun">
+                                <i class="fas fa-sign-in-alt" style="margin-right: 6px;"></i> Login
+                            </a>
+                        </li>
+                    <?php else: ?>
+                        <li role="none">
+                            <a href="pages/akun.php" class="btn-profile-header" role="button" tabindex="0" aria-label="Profil pengguna">
+                                <i class="fas fa-user-circle" style="margin-right: 6px;"></i> Profile
+                            </a>
+                        </li>
+                    <?php endif; ?>
+                </ul>
+                
+                <div class="header-actions">
+                    <a href="pages/cart.php" class="cart-icon" aria-label="Keranjang Belanja" role="button" tabindex="0">
+                        <i class="fas fa-shopping-cart"></i>
+                        <span class="cart-count"><?= $cartCount ?></span>
+                    </a>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- (Seluruh konten halaman tetap sama seperti sebelumnya) -->
+
+    <script>
+        // Hamburger menu toggle
+        const hamburger = document.querySelector('.hamburger');
+        const navLinks = document.querySelector('.nav-links');
+
+        hamburger.addEventListener('click', () => {
+            const expanded = hamburger.getAttribute('aria-expanded') === 'true' || false;
+            hamburger.setAttribute('aria-expanded', !expanded);
+            hamburger.classList.toggle('open');
+            navLinks.classList.toggle('open');
+        });
+
+        // Close menu when clicking outside or on a link (optional)
+        document.addEventListener('click', (e) => {
+            if (!navLinks.contains(e.target) && !hamburger.contains(e.target)) {
+                if(navLinks.classList.contains('open')) {
+                    navLinks.classList.remove('open');
+                    hamburger.classList.remove('open');
+                    hamburger.setAttribute('aria-expanded', false);
+                }
+            }
+        });
+
+        // Quantity selector buttons
+        document.querySelectorAll('.quantity-selector').forEach(selector => {
+            const input = selector.querySelector('.quantity-input');
+            const btnMinus = selector.querySelector('.quantity-btn.minus');
+            const btnPlus = selector.querySelector('.quantity-btn.plus');
+            const max = parseInt(input.getAttribute('max')) || 99;
+            const min = parseInt(input.getAttribute('min')) || 1;
+
+            btnMinus.addEventListener('click', () => {
+                let current = parseInt(input.value) || min;
+                if (current > min) {
+                    input.value = current - 1;
+                }
+            });
+
+            btnPlus.addEventListener('click', () => {
+                let current = parseInt(input.value) || min;
+                if (current < max) {
+                    input.value = current + 1;
+                }
+            });
+
+            input.addEventListener('input', () => {
+                let val = parseInt(input.value);
+                if (isNaN(val) || val < min) {
+                    input.value = min;
+                } else if (val > max) {
+                    input.value = max;
+                }
+            });
+        });
+
+        // Add to cart button click handler with AJAX fetch
+        document.querySelectorAll('.add-to-cart-btn').forEach(button => {
+            button.addEventListener('click', () => {
+                const productCard = button.closest('.product-card');
+                const productId = button.getAttribute('data-id');
+                const productName = button.getAttribute('data-name');
+                const productPrice = button.getAttribute('data-price');
+                const productImage = button.getAttribute('data-image');
+                const quantityInput = productCard.querySelector('.quantity-input');
+                const quantity = parseInt(quantityInput.value) || 1;
+
+                // Kirim data ke add_to_cart.php via fetch POST
+                fetch('pages/add_to_cart.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        id: productId,
+                        name: productName,
+                        price: productPrice,
+                        image: productImage,
+                        qty: quantity
+                    })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        alert('Produk Anda berhasil ditambahkan ke keranjang!');
+                        // Update jumlah keranjang di header
+                        const cartCountElem = document.querySelector('.cart-count');
+                        cartCountElem.textContent = data.cart_count;
+                    } else {
+                        alert('Gagal menambahkan produk ke keranjang: ' + data.message);
+                    }
+                })
+                .catch(() => {
+                    alert('Terjadi kesalahan saat menambahkan produk ke keranjang.');
+                });
+            });
+        });
+
+        // Splash screen hide after 3 seconds with fade out
+        document.addEventListener('DOMContentLoaded', () => {
+            const splash = document.getElementById('splash-screen');
+            setTimeout(() => {
+                splash.style.transition = 'opacity 0.8s ease';
+                splash.style.opacity = '0';
+                setTimeout(() => {
+                    splash.style.display = 'none';
+                }, 800);
+            }, 3000);
+        });
+    </script>
+</body>
+</html>

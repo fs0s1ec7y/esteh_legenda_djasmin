@@ -1,0 +1,615 @@
+<?php
+session_start();
+include('config/config.php');
+
+// Hitung jumlah item di keranjang dari session
+$cartCount = isset($_SESSION['cart']) ? array_sum(array_column($_SESSION['cart'], 'qty')) : 0;
+
+// Ambil data produk dari tabel products
+$productsQuery = mysqli_query($conn, "SELECT id, nama_produk, deskripsi, harga, gambar, stok FROM products ORDER BY created_at DESC");
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ved EsTeh - Minuman Teh Premium</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        ved: {
+                            dark: '#1a1a1a',
+                            DEFAULT: '#2e7d32',
+                            light: '#4caf50',
+                            accent: '#3a3a3a',
+                            subtle: '#1e1e1e',
+                            cream: '#f5f5e9',
+                            gold: '#d4af37'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Poppins', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f8faf7;
+            color: #333;
+            scroll-behavior: smooth;
+        }
+        .header-gradient {
+            background: linear-gradient(135deg, #2e7d32 0%, #4caf50 100%);
+        }
+        .hero-background {
+            background-image: url('assets/img/background-leaves.png');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            position: relative;
+            z-index: 1;
+        }
+        .hero-overlay {
+            background-color: rgba(0, 0, 0, 0.4);
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 0;
+        }
+        .product-card {
+            background: white;
+            border: 1px solid #e2e2e2;
+            transition: all 0.3s ease;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+        }
+        .product-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(46, 125, 50, 0.3);
+            border-color: #2e7d32;
+        }
+        .promo-banner {
+            background: linear-gradient(90deg, #d4af37 0%, #f9d423 100%);
+            animation: pulse 2s infinite;
+            font-weight: 600;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(212, 175, 55, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(212, 175, 55, 0); }
+        }
+        .admin-btn {
+            background: linear-gradient(135deg, #1a1a1a 0%, #3a3a3a 100%);
+        }
+        .product-section {
+            background-color: #1a1a1a;
+            padding: 40px 0;
+        }
+        /* Notifikasi pesan keranjang */
+        #cart-message {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            background-color: #4caf50;
+            color: white;
+            padding: 0.75rem 1.25rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 10px rgba(46, 125, 50, 0.5);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+            z-index: 9999;
+            font-weight: 600;
+            user-select: none;
+        }
+        #cart-message.error {
+            background-color: #f44336;
+            box-shadow: 0 4px 10px rgba(244, 67, 54, 0.5);
+        }
+        /* Mobile menu */
+        #mobile-menu {
+            display: none;
+        }
+        #mobile-menu.active {
+            display: block;
+        }
+        /* Hover zoom effect */
+        .hover-zoom:hover {
+            transform: scale(1.05);
+            transition: transform 0.3s ease;
+        }
+    </style>
+</head>
+<body class="antialiased">
+    <!-- Header Navigation -->
+    <header class="fixed w-full z-50 header-gradient shadow-xl">
+        <nav class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+            <div class="flex items-center">
+                <a href="index.php" class="flex items-center focus:outline-none focus:ring-2 focus:ring-white rounded">
+                    <div class="w-12 h-12 rounded-full bg-ved-light flex items-center justify-center mr-3">
+                        <i class="fas fa-leaf text-white text-2xl"></i>
+                    </div>
+                    <span class="text-2xl font-bold text-white select-none">Ved <span class="text-ved-light">EsTeh</span></span>
+                </a>
+            </div>
+            <ul class="hidden md:flex space-x-8 text-lg" role="menubar" aria-label="Primary Navigation">
+                <li role="none"><a href="index.php" class="font-medium text-white hover:text-ved-light transition-colors flex items-center" role="menuitem" tabindex="0"><i class="fas fa-home mr-2"></i> Beranda</a></li>
+                <li role="none"><a href="pages/menu.php" class="font-medium text-white hover:text-ved-light transition-colors flex items-center" role="menuitem" tabindex="0"><i class="fas fa-list-ul mr-2"></i> Menu</a></li>
+                <li role="none"><a href="pages/about.php" class="font-medium text-white hover:text-ved-light transition-colors flex items-center" role="menuitem" tabindex="0"><i class="fas fa-info-circle mr-2"></i> Tentang</a></li>
+                <li role="none">
+                    <a href="pages/cart.php" class="font-medium text-white hover:text-ved-light transition-colors flex items-center relative" role="menuitem" tabindex="0" aria-label="Keranjang Belanja">
+                        <i class="fas fa-shopping-cart mr-2"></i> Keranjang
+                        <span id="cart-badge" class="bg-red-500 text-white rounded-full px-2 text-xs absolute -top-2 -right-3 <?= $cartCount > 0 ? '' : 'hidden' ?>" aria-live="polite"><?= $cartCount ?></span>
+                    </a>
+                </li>
+                <?php if(isset($_SESSION['user_id'])): ?>
+                    <?php if(isset($_SESSION['is_admin']) && $_SESSION['is_admin'] == 1): ?>
+                        <li role="none"><a href="admin/dashboard.php" class="font-medium text-white hover:text-ved-light transition-colors flex items-center" role="menuitem" tabindex="0"><i class="fas fa-user-shield mr-2"></i> Admin</a></li>
+                    <?php endif; ?>
+                    <li role="none"><a href="pages/akun.php" class="font-medium text-white hover:text-ved-light transition-colors flex items-center" role="menuitem" tabindex="0"><i class="fas fa-user-circle mr-2"></i> Akun</a></li>
+                <?php else: ?>
+                    <li role="none"><a href="pages/login.php" class="px-4 py-2 bg-ved-light text-white rounded-lg hover:bg-green-700 transition-colors flex items-center" role="menuitem" tabindex="0"><i class="fas fa-sign-in-alt mr-2"></i> Masuk</a></li>
+                <?php endif; ?>
+                <li role="none"><a href="admin/login.php" class="px-4 py-2 bg-ved-light text-white rounded-lg hover:bg-green-700 transition-colors flex items-center" role="menuitem" tabindex="0"><i class="fas fa-user-lock mr-2"></i> Admin Login</a></li>
+            </ul>
+            <button id="mobile-menu-button" aria-label="Toggle menu" aria-expanded="false" class="md:hidden text-2xl text-white focus:outline-none focus:ring-2 focus:ring-white rounded">
+                <i class="fas fa-bars"></i>
+            </button>
+        </nav>
+        <!-- Mobile Menu -->
+        <div id="mobile-menu" class="md:hidden bg-ved-dark text-white px-6 py-4 shadow-lg">
+            <ul class="space-y-4" role="menu" aria-label="Mobile Navigation">
+                <li><a href="index.php" class="block font-medium hover:text-ved-light transition-colors" role="menuitem" tabindex="-1"><i class="fas fa-home mr-2"></i> Beranda</a></li>
+                <li><a href="pages/menu.php" class="block font-medium hover:text-ved-light transition-colors" role="menuitem" tabindex="-1"><i class="fas fa-list-ul mr-2"></i> Menu</a></li>
+                <li><a href="pages/about.php" class="block font-medium hover:text-ved-light transition-colors" role="menuitem" tabindex="-1"><i class="fas fa-info-circle mr-2"></i> Tentang</a></li>
+                <li>
+                    <a href="pages/cart.php" class="block font-medium hover:text-ved-light transition-colors flex items-center" role="menuitem" tabindex="-1" aria-label="Keranjang Belanja">
+                        <i class="fas fa-shopping-cart mr-2"></i> Keranjang
+                        <span id="cart-badge-mobile" class="bg-red-500 text-white rounded-full px-2 text-xs ml-2 <?= $cartCount > 0 ? '' : 'hidden' ?>" aria-live="polite"><?= $cartCount ?></span>
+                    </a>
+                </li>
+                <?php if(isset($_SESSION['user_id'])): ?>
+                    <?php if(isset($_SESSION['is_admin']) && $_SESSION['is_admin'] == 1): ?>
+                        <li><a href="admin/dashboard.php" class="block font-medium hover:text-ved-light transition-colors" role="menuitem" tabindex="-1"><i class="fas fa-user-shield mr-2"></i> Admin</a></li>
+                    <?php endif; ?>
+                    <li><a href="pages/akun.php" class="block font-medium hover:text-ved-light transition-colors" role="menuitem" tabindex="-1"><i class="fas fa-user-circle mr-2"></i> Akun</a></li>
+                <?php else: ?>
+                    <li><a href="pages/login.php" class="block px-4 py-2 bg-ved-light text-white rounded-lg hover:bg-green-700 transition-colors" role="menuitem" tabindex="-1"><i class="fas fa-sign-in-alt mr-2"></i> Masuk</a></li>
+                <?php endif; ?>
+                <li><a href="admin/login.php" class="block px-4 py-2 bg-ved-light text-white rounded-lg hover:bg-green-700 transition-colors" role="menuitem" tabindex="-1"><i class="fas fa-user-lock mr-2"></i> Admin Login</a></li>
+            </ul>
+        </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="relative pt-32 pb-20 md:pt-40 md:pb-32 hero-background">
+        <div class="hero-overlay"></div>
+        <div class="max-w-7xl mx-auto px-6 relative z-10">
+            <div class="text-center">
+                <h1 class="text-4xl md:text-5xl lg:text-6xl font-extrabold mb-6 text-white animate__animated animate__fadeIn leading-tight">
+                    Kesegaran Teh Premium <br>Dalam Setiap Tegukan
+                </h1>
+                <p class="text-xl opacity-90 mb-8 max-w-3xl mx-auto text-white animate__animated animate__fadeIn animate__delay-1s">
+                    Nikmati cita rasa autentik teh berkualitas tinggi dengan racikan spesial kami
+                </p>
+                <div class="flex flex-col sm:flex-row justify-center space-y-4 sm:space-y-0 sm:space-x-6 animate__animated animate__fadeIn animate__delay-2s">
+                    <a href="pages/menu.php" class="px-8 py-4 bg-white text-ved-dark font-semibold rounded-lg shadow-md hover:bg-gray-100 transition-colors hover:scale-105 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-ved-dark">
+                        Lihat Menu <i class="fas fa-arrow-right ml-2"></i>
+                    </a>
+                    <a href="pages/about.php" class="px-8 py-4 border-2 border-white text-white font-semibold rounded-lg shadow-md hover:bg-white/20 transition-colors hover:scale-105 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-ved-dark">
+                        Tentang Kami
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tombol Lacak Pesanan -->
+    <div class="max-w-7xl mx-auto px-6 mt-8 text-center">
+        <a href="pages/status_pesanan.php" class="inline-block px-8 py-4 bg-ved-light text-white rounded-lg font-semibold shadow-md hover:bg-green-700 transition-colors focus:outline-none focus:ring-2 focus:ring-ved-light focus:ring-offset-2 focus:ring-offset-gray-100">
+            Lacak Status Pesanan <i class="fas fa-arrow-right ml-2"></i>
+        </a>
+    </div>
+
+    <!-- Friday Promo Banner -->
+    <?php if(date('N') == 5): // Jumat ?>
+    <div class="py-4 promo-banner text-ved-dark text-center mt-10 rounded-lg max-w-7xl mx-auto px-4 shadow-lg">
+        <div class="flex flex-col md:flex-row items-center justify-center gap-2 md:gap-6">
+            <div class="flex items-center">
+                <i class="fas fa-gift text-2xl mr-2"></i>
+                <span class="font-bold text-lg">PROMO HARI JUMAT!</span>
+            </div>
+            <span>Beli 3 Varian EsTeh Apa Saja, Gratis 1 EsTeh Original!</span>
+            <a href="#" class="text-ved-dark font-semibold hover:underline ml-2">Syarat & Ketentuan</a>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <!-- Notifikasi Tambah ke Keranjang -->
+    <div id="cart-message" role="alert" aria-live="assertive" aria-atomic="true"></div>
+
+    <!-- Featured Products -->
+    <section class="product-section">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="text-center mb-16">
+                <span class="inline-block px-4 py-2 bg-green-800 text-white rounded-lg text-sm font-semibold mb-4 select-none">
+                    MENU TERPOPULER
+                </span>
+                <h2 class="text-3xl md:text-4xl font-extrabold text-white mb-4">Nikmati Keistimewaan Teh Kami</h2>
+                <p class="text-lg text-gray-300 max-w-2xl mx-auto">
+                    Pilihan terbaik dari Ved EsTeh untuk menemani hari Anda
+                </p>
+            </div>
+            
+            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
+                <?php if ($productsQuery && mysqli_num_rows($productsQuery) > 0): ?>
+                    <?php while ($product = mysqli_fetch_assoc($productsQuery)): ?>
+                    <article class="product-card rounded-xl overflow-hidden shadow-lg hover-zoom relative bg-black flex flex-col" aria-label="<?= htmlspecialchars($product['nama_produk']) ?>">
+                        <div class="relative">
+                            <img src="assets/img/<?= htmlspecialchars($product['gambar']) ?>" alt="<?= htmlspecialchars($product['nama_produk']) ?>" class="w-full h-60 object-cover" onerror="this.src='https://placehold.co/600x400?text=No+Image'" loading="lazy" />
+                        </div>
+                        <div class="p-6 flex flex-col flex-grow">
+                            <h3 class="text-xl font-bold text-white mb-2"><?= htmlspecialchars($product['nama_produk']) ?></h3>
+                            <p class="text-gray-300 text-sm mb-4 flex-grow"><?= nl2br(htmlspecialchars($product['deskripsi'])) ?></p>
+                            <div class="flex justify-between items-center mb-4">
+                            <span class="text-ved-light font-bold text-lg">Rp <?= number_format($product['harga'], 0, ',', '.') ?></span>
+                                <span class="text-gray-400 text-sm">Stok: <?= (int)$product['stok'] ?></span>
+                            </div>
+                            <?php if ((int)$product['stok'] > 0): ?>
+                                <button 
+                                    class="add-to-cart-btn w-full bg-ved-light text-black font-semibold py-2 rounded hover:bg-green-600 transition flex justify-center items-center focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-1"
+                                    data-id="<?= $product['id'] ?>"
+                                    data-name="<?= htmlspecialchars($product['nama_produk'], ENT_QUOTES) ?>"
+                                    data-price="<?= $product['harga'] ?>"
+                                    data-image="assets/img/<?= htmlspecialchars($product['gambar'], ENT_QUOTES) ?>"
+                                    aria-label="Tambah <?= htmlspecialchars($product['nama_produk']) ?> ke keranjang"
+                                >
+                                    <i class="fas fa-cart-plus mr-2"></i> Tambah ke Keranjang
+                                </button>
+                            <?php else: ?>
+                                <button disabled class="w-full bg-gray-600 text-white font-semibold py-2 rounded cursor-not-allowed" title="Stok habis" aria-disabled="true">
+                                    Stok Habis
+                                </button>
+                            <?php endif; ?>
+                        </div>
+                    </article>
+                    <?php endwhile; ?>
+                <?php else: ?>
+                    <p class="text-center text-gray-400 col-span-full">Belum ada produk yang tersedia.</p>
+                <?php endif; ?>
+            </div>
+            
+            <div class="text-center mt-12">
+                <a href="pages/menu.php" class="inline-flex items-center px-8 py-3 border border-ved-light text-ved-light rounded-lg font-bold hover:bg-ved-light hover:text-white transition-colors hover-zoom focus:outline-none focus:ring-2 focus:ring-ved-light focus:ring-offset-2">
+                    Lihat Semua Menu <i class="fas fa-arrow-right ml-2"></i>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- How to Order Section -->
+    <section class="py-20 bg-ved-cream">
+        <div class="max-w-4xl mx-auto px-6">
+            <div class="text-center mb-16">
+                <h2 class="text-2xl font-bold text-ved-dark mb-4">Mudah dan Praktis</h2>
+                <p class="text-lg text-gray-600 max-w-2xl mx-auto">
+                    Hanya dalam 4 langkah sederhana, pesanan Anda siap dinikmati
+                </p>
+            </div>
+            <div class="grid md:grid-cols-4 gap-8">
+                <?php
+                $steps = [
+                    ['1', 'Pilih Menu', 'Browse menu favorit Anda'],
+                    ['2', 'Isi Keranjang', 'Tambahkan ke keranjang belanja'],
+                    ['3', 'Checkout', 'Konfirmasi alamat & pembayaran'],
+                    ['4', 'Lacak Pesanan', 'Pantau status pesanan Anda', 'pages/status_pesanan.php', 'Cek Status Pesanan']
+                ];
+                foreach ($steps as $step):
+                ?>
+                <div class="text-center">
+                    <div class="w-20 h-20 mx-auto bg-white rounded-full shadow-lg flex items-center justify-center mb-4 border-2 border-ved-light select-none">
+                        <span class="text-ved-dark text-2xl font-bold"><?= $step[0] ?></span>
+                    </div>
+                    <h3 class="font-bold text-lg mb-2 text-ved-dark"><?= $step[1] ?></h3>
+                    <p class="text-gray-600"><?= $step[2] ?></p>
+                    <?php if (isset($step[3]) && isset($step[4])): ?>
+                        <a href="<?= $step[3] ?>" class="text-ved-light text-sm hover:underline"><?= $step[4] ?></a>
+                    <?php endif; ?>
+                </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    </section>
+
+    <!-- Testimonials -->
+    <section class="py-20 bg-ved-dark">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="text-center mb-16">
+                <span class="inline-block px-4 py-2 bg-green-800 text-white rounded-lg text-sm font-semibold mb-4 select-none">
+                    TESTIMONI PELANGGAN
+                </span>
+                <h2 class="text-3xl md:text-4xl font-bold text-white mb-4">Apa Kata Mereka</h2>
+                <p class="text-lg text-gray-400 max-w-2xl mx-auto">
+                    Pelanggan setia kami yang sudah merasakan kesegaran Ved EsTeh
+                </p>
+            </div>
+            
+            <div class="grid md:grid-cols-3 gap-8">
+                <!-- Testimonial 1 -->
+                <blockquote class="bg-ved-subtle rounded-xl shadow-lg p-6 hover-zoom" tabindex="0" aria-label="Testimoni dari Rina Anggraeni">
+                    <div class="flex items-center mb-4">
+                        <img src="assets/img/customer1.jpg" alt="Rina Anggraeni" class="w-12 h-12 rounded-full mr-4" loading="lazy" />
+                        <div>
+                            <h4 class="font-bold text-white">Rina Anggraeni</h4>
+                            <div class="flex text-yellow-300 text-sm" aria-label="Rating 5 bintang">
+                                <i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-gray-300 italic">"Es Teh Hijau Premium benar-benar berbeda dari yang saya pernah coba. Kesegarannya bertahan sampai tetes terakhir!"</p>
+                </blockquote>
+                
+                <!-- Testimonial 2 -->
+                <blockquote class="bg-ved-subtle rounded-xl shadow-lg p-6 hover-zoom" tabindex="0" aria-label="Testimoni dari Andi Wijaya">
+                    <div class="flex items-center mb-4">
+                        <img src="assets/img/customer2.jpg" alt="Andi Wijaya" class="w-12 h-12 rounded-full mr-4" loading="lazy" />
+                        <div>
+                            <h4 class="font-bold text-white">Andi Wijaya</h4>
+                            <div class="flex text-yellow-300 text-sm" aria-label="Rating 4.5 bintang">
+                                <i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star-half-alt"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-gray-300 italic">"Setiap hari Jumat saya selalu manfaatkan promo mereka. Dapat gratis 1 teh original memang worth it banget!"</p>
+                </blockquote>
+                
+                <!-- Testimonial 3 -->
+                <blockquote class="bg-ved-subtle rounded-xl shadow-lg p-6 hover-zoom" tabindex="0" aria-label="Testimoni dari Siti Sarah">
+                    <div class="flex items-center mb-4">
+                        <img src="assets/img/customer3.jpg" alt="Siti Sarah" class="w-12 h-12 rounded-full mr-4" loading="lazy" />
+                        <div>
+                            <h4 class="font-bold text-white">Siti Sarah</h4>
+                            <div class="flex text-yellow-300 text-sm" aria-label="Rating 5 bintang">
+                                <i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-gray-300 italic">"Teh Lemon Madu favorit saya! Rasanya pas tidak terlalu manis dan sangat menyegarkan di siang hari."</p>
+                </blockquote>
+            </div>
+        </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section class="py-20 bg-white">
+        <div class="max-w-4xl mx-auto px-6">
+            <div class="text-center mb-16">
+                <span class="inline-block px-4 py-2 bg-ved-light text-white rounded-lg text-sm font-semibold mb-4 select-none">
+                    PERTANYAAN UMUM
+                </span>
+                <h2 class="text-3xl md:text-4xl font-bold text-ved-dark mb-4">Ada Yang Bisa Kami Bantu?</h2>
+                <p class="text-lg text-gray-600 max-w-2xl mx-auto">
+                    Temukan jawaban untuk pertanyaan yang sering diajukan
+                </p>
+            </div>
+            
+            <div class="space-y-4" id="faq-accordion" role="region" aria-label="Frequently Asked Questions">
+                <!-- FAQ 1 -->
+                <div class="border border-gray-200 rounded-lg overflow-hidden">
+                    <button class="faq-toggle w-full text-left px-6 py-4 bg-gray-50 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-ved-light flex justify-between items-center" aria-expanded="false" aria-controls="faq1" id="faq1-button">
+                        <span class="font-medium text-ved-dark">Berapa lama waktu pengiriman?</span>
+                        <i class="fas fa-chevron-down transition-transform duration-300"></i>
+                    </button>
+                    <div class="faq-content hidden px-6 py-4" id="faq1" role="region" aria-labelledby="faq1-button">
+                        <p class="text-gray-600">Waktu pengiriman bervariasi tergantung lokasi Anda. Untuk area dalam kota biasanya 30-45 menit, sedangkan untuk luar kota membutuhkan waktu 1-2 hari kerja.</p>
+                    </div>
+                </div>
+                
+                <!-- FAQ 2 -->
+                <div class="border border-gray-200 rounded-lg overflow-hidden">
+                    <button class="faq-toggle w-full text-left px-6 py-4 bg-gray-50 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-ved-light flex justify-between items-center" aria-expanded="false" aria-controls="faq2" id="faq2-button">
+                        <span class="font-medium text-ved-dark">Bagaimana cara melacak pesanan saya?</span>
+                        <i class="fas fa-chevron-down transition-transform duration-300"></i>
+                    </button>
+                    <div class="faq-content hidden px-6 py-4" id="faq2" role="region" aria-labelledby="faq2-button">
+                        <p class="text-gray-600">Anda dapat melacak status pesanan dengan mengklik tombol "Lacak Pesanan" di beranda atau langsung mengunjungi halaman <a href="pages/status_pesanan.php" class="text-ved-light hover:underline">status pesanan</a>. Masukkan ID pesanan atau email yang Anda gunakan saat memesan.</p>
+                    </div>
+                </div>
+                
+                <!-- FAQ 3 -->
+                <div class="border border-gray-200 rounded-lg overflow-hidden">
+                    <button class="faq-toggle w-full text-left px-6 py-4 bg-gray-50 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-ved-light flex justify-between items-center" aria-expanded="false" aria-controls="faq3" id="faq3-button">
+                        <span class="font-medium text-ved-dark">Apa metode pembayaran yang tersedia?</span>
+                        <i class="fas fa-chevron-down transition-transform duration-300"></i>
+                    </button>
+                    <div class="faq-content hidden px-6 py-4" id="faq3" role="region" aria-labelledby="faq3-button">
+                        <p class="text-gray-600">Kami menerima pembayaran via transfer bank (BCA, Mandiri, BNI, BRI), e-wallet (GOPAY, OVO, DANA), kartu kredit/debit, serta tunai saat melakukan COD (Cash on Delivery).</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA Section -->
+    <section class="py-20 bg-gradient-to-r from-ved-dark to-green-800 text-white text-center">
+        <div class="max-w-5xl mx-auto px-6">
+            <h2 class="text-3xl md:text-4xl font-bold mb-6">Nikmati Kesegaran Teh Premium Kami</h2>
+            <div class="flex flex-col sm:flex-row justify-center space-y-4 sm:space-y-0 sm:space-x-6">
+                <?php if(isset($_SESSION['user_id'])): ?>
+                    <a href="pages/menu.php" class="px-8 py-4 bg-white text-green-800 rounded-lg font-bold hover:bg-gray-100 transition-colors hover-zoom focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-green-800">
+                        Pesan Sekarang <i class="fas fa-arrow-right ml-2"></i>
+                    </a>
+                <?php else: ?>
+                    <a href="pages/login.php" class="px-8 py-4 bg-white text-green-800 rounded-lg font-bold hover:bg-gray-100 transition-colors hover-zoom focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-green-800">
+                        Login untuk Memesan <i class="fas fa-arrow-right ml-2"></i>
+                    </a>
+                <?php endif; ?>
+                <a href="pages/status_pesanan.php" class="px-8 py-4 border border-white rounded-lg font-bold hover:bg-white/10 transition-colors hover-zoom focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-green-800">
+                    Lacak Pesanan <i class="fas fa-truck-fast ml-2"></i>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="bg-black text-white py-12">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="grid md:grid-cols-4 gap-8 mb-8">
+                <div>
+                    <div class="flex items-center mb-4">
+                        <div class="w-12 h-12 rounded-full bg-ved-light flex items-center justify-center mr-3">
+                            <i class="fas fa-leaf text-white text-xl"></i>
+                        </div>
+                        <span class="text-2xl font-bold select-none">Ved <span class="text-ved-light">EsTeh</span></span>
+                    </div>
+                    <p class="text-gray-400 mb-4">Menghadirkan kesegaran alami dalam setiap tegukan untuk hidup yang lebih sehat.</p>
+                    <div class="flex space-x-4 text-xl">
+                        <a href="#" class="hover:text-ved-light transition-colors" aria-label="Facebook"><i class="fab fa-facebook"></i></a>
+                        <a href="#" class="hover:text-ved-light transition-colors" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+                        <a href="#" class="hover:text-ved-light transition-colors" aria-label="WhatsApp"><i class="fab fa-whatsapp"></i></a>
+                    </div>
+                </div>
+                
+                <div>
+                    <h3 class="text-xl font-bold mb-4 text-green-400">Layanan</h3>
+                    <ul class="space-y-2">
+                        <li><a href="pages/status_pesanan.php" class="text-gray-400 hover:text-white transition-colors">Lacak Pesanan</a></li>
+                        <li><a href="pages/menu.php" class="text-gray-400 hover:text-white transition-colors">Menu</a></li>
+                        <li><a href="pages/about.php" class="text-gray-400 hover:text-white transition-colors">Tentang Kami</a></li>
+                        <li><a href="pages/cart.php" class="text-gray-400 hover:text-white transition-colors">Keranjang</a></li>
+                    </ul>
+                </div>
+                
+                <div>
+                    <h3 class="text-xl font-bold mb-4 text-green-400">Perusahaan</h3>
+                    <ul class="space-y-2">
+                        <li><a href="#" class="text-gray-400 hover:text-white transition-colors">Tentang Kami</a></li>
+                        <li><a href="#" class="text-gray-400 hover:text-white transition-colors">Karir</a></li>
+                        <li><a href="#" class="text-gray-400 hover:text-white transition-colors">Franchise</a></li>
+                        <li><a href="#" class="text-gray-400 hover:text-white transition-colors">Kebijakan</a></li>
+                    </ul>
+                </div>
+                
+                <div>
+                    <h3 class="text-xl font-bold mb-4 text-green-400">Hubungi Kami</h3>
+                    <ul class="space-y-2">
+                        <li class="flex items-start text-green-100">
+                            <i class="fas fa-map-marker-alt mt-1 mr-3 text-green-300"></i>
+                            <span>Jl. Teh Segar No. 123, Jakarta</span>
+                        </li>
+                        <li class="flex items-start text-green-100">
+                            <i class="fas fa-phone-alt mt-1 mr-3 text-green-300"></i>
+                            <span>+62 812 3456 7890</span>
+                        </li>
+                        <li class="flex items-start text-green-100">
+                            <i class="fas fa-envelope mt-1 mr-3 text-green-300"></i>
+                            <span>info@vedesteh.com</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="border-t border-green-700 mt-10 pt-6 text-center text-green-200 select-none">
+                <p>&copy; <?= date('Y') ?> Ved EsTeh. Semua hak dilindungi.</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- JavaScript -->
+    <script>
+                // Toggle FAQ with accessibility
+                document.querySelectorAll(".faq-toggle").forEach(button => {
+            button.addEventListener("click", () => {
+                const faq = button.closest('.border');
+                const content = faq.querySelector('.faq-content');
+                const icon = button.querySelector('i');
+                const expanded = button.getAttribute('aria-expanded') === 'true';
+
+                content.classList.toggle('hidden');
+                icon.classList.toggle('transform');
+                icon.classList.toggle('rotate-180');
+                button.setAttribute('aria-expanded', !expanded);
+            });
+        });
+
+        // Mobile menu toggle
+        const mobileMenuButton = document.getElementById('mobile-menu-button');
+        const mobileMenu = document.getElementById('mobile-menu');
+
+        mobileMenuButton.addEventListener('click', () => {
+            const expanded = mobileMenuButton.getAttribute('aria-expanded') === 'true';
+            mobileMenuButton.setAttribute('aria-expanded', !expanded);
+            mobileMenu.classList.toggle('active');
+        });
+
+        // AJAX Tambah ke Keranjang
+        document.querySelectorAll('.add-to-cart-btn').forEach(button => {
+            button.addEventListener('click', function() {
+                const data = {
+                    id: this.getAttribute('data-id'),
+                    name: this.getAttribute('data-name'),
+                    price: this.getAttribute('data-price'),
+                    image: this.getAttribute('data-image')
+                };
+
+                fetch('pages/add_to_cart.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(data)
+                })
+                .then(response => response.json())
+                .then(data => {
+                    const msg = document.getElementById('cart-message');
+                    if (data.success) {
+                        msg.textContent = 'Pesanan Anda telah ditambahkan ke keranjang.';
+                        msg.classList.remove('error');
+                        // Update badge jumlah keranjang jika ada
+                        const badge = document.getElementById('cart-badge');
+                        const badgeMobile = document.getElementById('cart-badge-mobile');
+                        if (badge) {
+                            badge.textContent = data.cart_count;
+                            badge.classList.remove('hidden');
+                        }
+                        if (badgeMobile) {
+                            badgeMobile.textContent = data.cart_count;
+                            badgeMobile.classList.remove('hidden');
+                        }
+                    } else {
+                        msg.textContent = data.message || 'Gagal menambahkan ke keranjang.';
+                        msg.classList.add('error');
+                    }
+                    msg.style.opacity = '1';
+                    msg.style.pointerEvents = 'auto';
+                    setTimeout(() => {
+                        msg.style.opacity = '0';
+                        msg.style.pointerEvents = 'none';
+                    }, 3000);
+                })
+                .catch(() => {
+                    const msg = document.getElementById('cart-message');
+                    msg.textContent = 'Terjadi kesalahan jaringan.';
+                    msg.classList.add('error');
+                    msg.style.opacity = '1';
+                    msg.style.pointerEvents = 'auto';
+                    setTimeout(() => {
+                        msg.style.opacity = '0';
+                        msg.style.pointerEvents = 'none';
+                    }, 3000);
+                });
+            });
+        });
+    </script>
+</body>
+</html>

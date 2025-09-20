@@ -1,0 +1,500 @@
+<?php
+session_start();
+include('../config/config.php');
+
+// Proses form checkout
+if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    $error_message = '';
+    
+    // Validasi input
+    $nama_pemesan = $_POST['nama'] ?? '';
+    $email = $_POST['email'] ?? '';
+    $no_hp = $_POST['no_hp'] ?? '';
+    $alamat = $_POST['alamat'] ?? '';
+    $catatan = $_POST['catatan'] ?? '';
+    $metode_pembayaran = $_POST['metode_pembayaran'] ?? 'Transfer Bank';
+    
+    // Validasi input
+    if (empty($nama_pemesan) || empty($email) || empty($no_hp) || empty($alamat)) {
+        $error_message = "Harap lengkapi semua kolom yang wajib diisi.";
+    } else {
+        // Proses penyimpanan ke database
+        try {
+            $order_ids = []; // Untuk menyimpan ID pesanan yang dibuat
+            
+            foreach ($_SESSION['cart'] as $product_id => $item) {
+                $jumlah = $item['qty'];
+                $total_harga = $jumlah * $item['price'];
+                
+                $query = "INSERT INTO pemesanan (
+                    nama_pemesan, 
+                    email, 
+                    no_hp, 
+                    alamat, 
+                    catatan, 
+                    produk, 
+                    nama_produk, 
+                    jumlah, 
+                    harga_satuan, 
+                    total_harga,
+                    status_pesanan,
+                    metode_pembayaran,
+                    tanggal_pemesanan
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())";
+                
+                $status_pesanan = 'Menunggu Konfirmasi';
+                
+                $stmt = $conn->prepare($query);
+                $stmt->bind_param(
+                    "sssssssiisss", 
+                    $nama_pemesan,
+                    $email,
+                    $no_hp,
+                    $alamat,
+                    $catatan,
+                    $product_id,
+                    $item['name'],
+                    $jumlah,
+                    $item['price'],
+                    $total_harga,
+                    $status_pesanan,
+                    $metode_pembayaran
+                );
+                
+                if ($stmt->execute()) {
+                    $order_ids[] = $stmt->insert_id; // Simpan ID pesanan yang baru dibuat
+                } else {
+                    $error_message = "Gagal menyimpan pesanan: ".$stmt->error;
+                    break;
+                }
+                
+                $stmt->close();
+            }
+            
+            if (empty($error_message) && !empty($order_ids)) {
+                // Hitung total pendapatan
+                $total_pendapatan = 0;
+                foreach ($_SESSION['cart'] as $item) {
+                    $total_pendapatan += $item['price'] * $item['qty'];
+                }
+                $total_pendapatan += 10000; // Tambahkan ongkos kirim
+
+                // Update total pendapatan di database
+                $update_query = "UPDATE pendapatan SET total = total + ? WHERE id = 1"; // Asumsi ada satu record pendapatan
+                $update_stmt = $conn->prepare($update_query);
+                $update_stmt->bind_param("i", $total_pendapatan);
+                $update_stmt->execute();
+                $update_stmt->close();
+
+                // Clear the cart after successful order
+                unset($_SESSION['cart']);
+                
+                // Redirect ke thank_you.php dengan ID pesanan pertama
+                header('Location: thank_you.php?id=' . $order_ids[0]);
+                exit;
+            }
+        } catch (Exception $e) {
+            $error_message = "Terjadi kesalahan: ".$e->getMessage();
+        }
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Checkout - Es Teh Legenda</title>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <style>
+        :root {
+            --primary-color: #2E8B57;
+            --primary-dark: #1A5D1A;
+            --primary-light: #7FB685;
+            --accent-color: #FF9F1C;
+            --accent-dark: #E67E00;
+            --secondary-color: #6A5ACD;
+            --secondary-light: #9370DB;
+            --text-color: #2C3E50;
+            --text-light: #7F8C8D;
+            --background-light: #F8F9FA;
+            --background-gradient: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            --card-bg: rgba(255, 255, 255, 0.95);
+            --white: #FFFFFF;
+            --shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+            --transition: all 0.3s ease;
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: var(--background-gradient);
+            color: var(--text-color);
+            margin: 0;
+            padding: 0 15px 40px;
+        }
+        header {
+            background: rgba(46, 139, 87, 0.95);
+            backdrop-filter: blur(10px);
+            box-shadow: var(--shadow);
+            position: fixed;
+            top: 0;
+            width: 100%;
+            z-index: 1000;
+            transition: var(--transition);
+        }
+        header nav {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 15px;
+        }
+        header a.logo {
+            display: flex;
+            align-items: center;
+            color: var(--white);
+            font-family: 'Playfair Display', serif;
+            font-weight: 700;
+            font-size: 1.8rem;
+            text-decoration: none;
+            user-select: none;
+        }
+        header a.logo i {
+            margin-right: 10px;
+            font-size: 1.8rem;
+        }
+        /* Logo text with animated colors */
+        .logo-text {
+            display: flex;
+            gap: 6px;
+        }
+        .logo-text span {
+            display: inline-block;
+            animation-duration: 3s;
+            animation-iteration-count: infinite;
+            animation-direction: alternate;
+            transition: color 0.3s ease;
+        }
+        .logo-text .es {
+            color: #FF9F1C; /* orange */
+            animation-name: colorPulseOrange;
+        }
+        .logo-text .teh {
+            color: #2E8B57; /* green */
+            animation-name: colorPulseGreen;
+        }
+        .logo-text .legenda {
+            color: #2E8B57; /* green */
+            animation-name: colorPulseGreen;
+        }
+        @keyframes colorPulseOrange {
+            0% { color: #FF9F1C; }
+            50% { color: #FFB84D; }
+            100% { color: #FF9F1C; }
+        }
+        @keyframes colorPulseGreen {
+            0% { color: #2E8B57; }
+            50% { color: #4CAF50; }
+            100% { color: #2E8B57; }
+        }
+        main {
+            max-width: 900px;
+            margin: 110px auto 40px;
+            background: var(--card-bg);
+            padding: 40px 50px;
+            border-radius: 20px;
+            box-shadow: var(--shadow);
+            animation: fadeInUp 0.8s ease forwards;
+            opacity: 0;
+        }
+        h1 {
+            font-family: 'Playfair Display', serif;
+            font-weight: 700;
+            font-size: 2.8rem;
+            color: var(--primary-color);
+            margin-bottom: 30px;
+            text-align: center;
+            letter-spacing: 1.2px;
+        }
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+        label {
+            font-weight: 700;
+            margin-bottom: 8px;
+            color: var(--text-color);
+            font-size: 1.1rem;
+        }
+        input[type="text"],
+        input[type="email"],
+        input[type="tel"],
+        textarea,
+        select {
+            width: 100%;
+            padding: 14px 18px;
+            border: 2px solid #ccc;
+            border-radius: 15px;
+            font-size: 1.1rem;
+            font-family: 'Poppins', sans-serif;
+            transition: border-color 0.3s ease, box-shadow 0.3s ease;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.05);
+        }
+        input[type="text"]:focus,
+        input[type="email"]:focus,
+        input[type="tel"]:focus,
+        textarea:focus,
+        select:focus {
+            border-color: var(--accent-color);
+            outline: none;
+            box-shadow: 0 0 12px var(--accent-color);
+        }
+        textarea {
+            resize: vertical;
+            min-height: 100px;
+            font-size: 1.1rem;
+        }
+        .btn-submit {
+            background: var(--accent-color);
+            color: var(--white);
+            padding: 18px;
+            font-size: 1.3rem;
+            font-weight: 700;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: background 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            box-shadow: 0 6px 15px rgba(255, 159, 28, 0.6);
+        }
+        .btn-submit:hover {
+            background: var(--accent-dark);
+            transform: translateY(-4px);
+            box-shadow: 0 10px 25px rgba(255, 159, 28, 0.8);
+        }
+        .btn-back {
+            background: var(--primary-color);
+            color: var(--white);
+            padding: 12px 30px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 5px 15px rgba(46, 139, 87, 0.5);
+            transition: background 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
+            margin-bottom: 30px;
+        }
+        .btn-back:hover {
+            background: var(--primary-dark);
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(46, 139, 87, 0.7);
+        }
+        .error-message {
+            background: #fee2e2;
+            color: #ef4444;
+            padding: 15px 20px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            font-weight: 700;
+            font-size: 1.1rem;
+            box-shadow: 0 2px 8px rgba(239, 68, 68, 0.3);
+        }
+        .summary {
+            margin-top: 50px;
+            border-top: 3px solid var(--primary-color);
+            padding-top: 30px;
+            font-weight: 600;
+            font-size: 1.1rem;
+            color: var(--text-color);
+        }
+        .summary h2 {
+            font-family: 'Playfair Display', serif;
+            font-weight: 700;
+            font-size: 2rem;
+            color: var(--primary-color);
+            margin-bottom: 25px;
+            letter-spacing: 1px;
+        }
+        .summary-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 8px;
+        }
+        .summary-total {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--accent-color);
+            border-top: 3px solid var(--accent-color);
+            padding-top: 15px;
+            margin-top: 20px;
+        }
+        .empty-cart {
+            text-align: center;
+            color: var(--text-light);
+            font-style: italic;
+            margin-top: 50px;
+            font-size: 1.2rem;
+        }
+        .empty-cart a {
+            color: var(--primary-color);
+            text-decoration: underline;
+            font-weight: 700;
+        }
+        .empty-cart a:hover {
+            color: var(--primary-dark);
+        }
+        a {
+            color: var(--primary-color);
+            text-decoration: none;
+            font-weight: 600;
+            transition: color 0.3s ease;
+        }
+        a:hover {
+            color: var(--primary-dark);
+        }
+        @media (max-width: 768px) {
+            main {
+                margin: 120px 15px 40px;
+                padding: 30px 25px;
+            }
+            .btn-back {
+                padding: 10px 25px;
+                font-size: 1rem;
+            }
+            h1 {
+                font-size: 2.2rem;
+            }
+            .summary h2 {
+                font-size: 1.6rem;
+            }
+            .summary-total {
+                font-size: 1.3rem;
+            }
+        }
+        @media (max-width: 480px) {
+            main {
+                padding: 25px 15px;
+            }
+            .btn-submit {
+                font-size: 1.1rem;
+                padding: 15px;
+            }
+            label {
+                font-size: 1rem;
+            }
+        }
+        /* Animasi fadeInUp */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <nav>
+            <a href="../index.php" class="logo" aria-label="Beranda Es Teh Legenda">
+                <i class="fas fa-mug-hot" aria-hidden="true" style="font-size: 2rem; margin-right: 10px; color: var(--white);"></i>
+                <div class="logo-text" aria-hidden="true">
+                    <span class="es">Es</span>
+                    <span class="teh">Teh</span>
+                    <span class="legenda">Legenda</span>
+                </div>
+            </a>
+        </nav>
+    </header>
+
+    <main role="main" aria-labelledby="checkout-title">
+        <h1 id="checkout-title">Checkout Pesanan</h1>
+
+        <?php if (!empty($error_message)): ?>
+            <div class="error-message" role="alert">
+                <?= htmlspecialchars($error_message) ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if (empty($_SESSION['cart'])): ?>
+            <p class="empty-cart" role="alert" aria-live="polite">
+                Keranjang belanja Anda kosong. <a href="../index.php" aria-label="Kembali ke beranda">Kembali ke beranda</a>
+            </p>
+        <?php else: ?>
+            <a href="cart.php" class="btn-back" aria-label="Kembali ke Keranjang">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Kembali
+            </a>
+
+            <form method="POST" novalidate>
+                <label for="nama">Nama Lengkap *</label>
+                <input type="text" id="nama" name="nama" required value="<?= isset($_POST['nama']) ? htmlspecialchars($_POST['nama']) : '' ?>" autocomplete="name" />
+
+                <label for="email">Email *</label>
+                <input type="email" id="email" name="email" required value="<?= isset($_POST['email']) ? htmlspecialchars($_POST['email']) : '' ?>" autocomplete="email" />
+
+                <label for="no_hp">Nomor HP/WhatsApp *</label>
+                <input type="tel" id="no_hp" name="no_hp" required value="<?= isset($_POST['no_hp']) ? htmlspecialchars($_POST['no_hp']) : '' ?>" autocomplete="tel" />
+
+                <label for="alamat">Alamat Pengiriman *</label>
+                <textarea id="alamat" name="alamat" required autocomplete="street-address"><?= isset($_POST['alamat']) ? htmlspecialchars($_POST['alamat']) : '' ?></textarea>
+
+                <label for="catatan">Catatan (Opsional)</label>
+                <textarea id="catatan" name="catatan" placeholder="Contoh: Kurang manis, tambah es, dll"><?= isset($_POST['catatan']) ? htmlspecialchars($_POST['catatan']) : '' ?></textarea>
+
+                <label for="metode_pembayaran">Metode Pembayaran *</label>
+                <select id="metode_pembayaran" name="metode_pembayaran" required>
+                    <option value="Transfer Bank" <?= (isset($_POST['metode_pembayaran']) && $_POST['metode_pembayaran'] == 'Transfer Bank') ? 'selected' : '' ?>>Transfer Bank</option>
+                    <option value="QRIS" <?= (isset($_POST['metode_pembayaran']) && $_POST['metode_pembayaran'] == 'QRIS') ? 'selected' : '' ?>>QRIS</option>
+                    <option value="Tunai saat Antar" <?= (isset($_POST['metode_pembayaran']) && $_POST['metode_pembayaran'] == 'Tunai saat Antar') ? 'selected' : '' ?>>Tunai saat Antar</option>
+                </select>
+
+                <button type="submit" class="btn-submit" aria-label="Konfirmasi Pesanan">
+                    <i class="fas fa-paper-plane" aria-hidden="true"></i> Konfirmasi Pesanan
+                </button>
+            </form>
+
+            <section class="summary" aria-label="Ringkasan Pesanan">
+                <h2>Ringkasan Pesanan</h2>
+                <?php 
+                $total = 0;
+                foreach ($_SESSION['cart'] as $item): 
+                    $subtotal = $item['price'] * $item['qty'];
+                    $total += $subtotal;
+                ?>
+                <div class="summary-item">
+                    <span><?= htmlspecialchars($item['name']) ?> (<?= $item['qty'] ?>)</span>
+                    <span>Rp <?= number_format($subtotal, 0, ',', '.') ?></span>
+                </div>
+                <?php endforeach; ?>
+                <div class="summary-item">
+                    <span>Ongkos Kirim</span>
+                    <span>Rp 10.000</span>
+                </div>
+                <div class="summary-total">
+                    <span>Total</span>
+                    <span>Rp <?= number_format($total + 10000, 0, ',', '.') ?></span>
+                </div>
+            </section>
+        <?php endif; ?>
+    </main>
+</body>
+</html>

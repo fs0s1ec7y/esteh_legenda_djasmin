@@ -1,48 +1,87 @@
 <?php
 session_start();
+include('../config/config.php'); // Fix path: dari pages/ ke root config
+
 header('Content-Type: application/json');
 
-// Ambil data JSON dari request body
-$data = json_decode(file_get_contents('php://input'), true);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Ambil data dari $_POST (dari FormData AJAX di menu.php)
+    $product_id = isset($_POST['product_id']) ? (int)$_POST['product_id'] : 0;
+    $product_name = isset($_POST['product_name']) ? trim($_POST['product_name']) : '';
+    $product_price = isset($_POST['product_price']) ? (int)$_POST['product_price'] : 0;
+    $product_image = isset($_POST['product_image']) ? trim($_POST['product_image']) : '';
+    $qty = isset($_POST['qty']) ? max(1, (int)$_POST['qty']) : 1;
 
-if (
-    isset($data['id'], $data['name'], $data['price'], $data['image'], $data['qty']) &&
-    is_numeric($data['id']) &&
-    is_string($data['name']) &&
-    is_numeric($data['price']) &&
-    is_string($data['image']) &&
-    is_numeric($data['qty'])
-) {
-    $product_id = (int)$data['id'];
-    $product_name = trim($data['name']);
-    $product_price = (int)$data['price']; // simpan sebagai integer
-    $product_image = trim($data['image']);
-    $product_qty = max(1, (int)$data['qty']); // minimal 1
+    // Validasi dasar
+    if ($product_id <= 0 || empty($product_name) || $product_price <= 0 || empty($product_image)) {
+        echo json_encode(['success' => false, 'message' => 'Data produk tidak valid']);
+        exit;
+    }
 
-    // Inisialisasi keranjang jika belum ada
+    // Cek koneksi DB
+    if (!isset($conn) || mysqli_connect_error()) {
+        echo json_encode(['success' => false, 'message' => 'Koneksi database gagal']);
+        exit;
+    }
+
+    // Cek stok di DB
+    $stockQuery = mysqli_query($conn, "SELECT stok FROM products WHERE id = $product_id");
+    if (!$stockQuery || !($stockRow = mysqli_fetch_assoc($stockQuery))) {
+        echo json_encode(['success' => false, 'message' => 'Produk tidak ditemukan']);
+        exit;
+    }
+
+    $availableStock = (int)$stockRow['stok'];
+    if ($availableStock < $qty) {
+        echo json_encode(['success' => false, 'message' => "Stok tidak mencukupi! Hanya tersedia {$availableStock} item."]);
+        exit;
+    }
+
+    // Inisialisasi cart jika belum ada
     if (!isset($_SESSION['cart'])) {
         $_SESSION['cart'] = [];
     }
 
-    // Tambah atau update produk di keranjang
-    if (isset($_SESSION['cart'][$product_id])) {
-        $_SESSION['cart'][$product_id]['qty'] += $product_qty; // tambah qty sesuai input
+    // Cari jika produk sudah ada di cart (berdasarkan id)
+    $foundIndex = -1;
+    foreach ($_SESSION['cart'] as $index => $item) {
+        if (isset($item['id']) && $item['id'] == $product_id) {
+            $foundIndex = $index;
+            break;
+        }
+    }
+
+    // Tambah atau update (struktur array numerik)
+    if ($foundIndex !== -1) {
+        // Update qty jika sudah ada
+        $_SESSION['cart'][$foundIndex]['qty'] += $qty;
+        // Cek ulang stok setelah update
+        if ($_SESSION['cart'][$foundIndex]['qty'] > $availableStock) {
+            $_SESSION['cart'][$foundIndex]['qty'] = $availableStock;
+        }
     } else {
-        $_SESSION['cart'][$product_id] = [
+        // Tambah item baru
+        $_SESSION['cart'][] = [
+            'id' => $product_id,
             'name' => $product_name,
             'price' => $product_price,
-            'gambar' => basename($product_image), // simpan hanya nama file
-            'qty' => $product_qty
+            'image' => basename($product_image), // Simpan hanya nama file
+            'qty' => $qty
         ];
     }
 
-    // Hitung total item di keranjang
+    // Hitung total count
     $cartCount = array_sum(array_column($_SESSION['cart'], 'qty'));
-    $_SESSION['cart_count'] = $cartCount;
+    $_SESSION['cart_count'] = $cartCount; // Backup opsional
 
-    echo json_encode(['success' => true, 'message' => 'Item berhasil ditambahkan ke keranjang', 'cart_count' => $cartCount]);
+    echo json_encode([
+        'success' => true, 
+        'message' => 'Item berhasil ditambahkan ke keranjang', 
+        'cart_count' => $cartCount
+    ]);
     exit;
 } else {
-    echo json_encode(['success' => false, 'message' => 'Data produk tidak valid']);
+    echo json_encode(['success' => false, 'message' => 'Metode tidak diizinkan']);
     exit;
 }
+?>
